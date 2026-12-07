@@ -139,11 +139,11 @@ def _normalize_ofx_encoding(text: str, encoding: str) -> str:
     decoded files get ``ENCODING:USASCII``; the ``CHARSET`` distinguishes
     the two byte layouts Python's ``latin-1`` codec can represent, so
     ofxparse decodes the same bytes the same way the source declared:
-    ``CHARSET:1252`` when the file declared WINDOWS-1252/CP1252 (whose
-    0x80-0x9F range holds real typographic characters — em dash, curly
-    quotes — that ISO-8859-1 leaves as undefined control codes), and
-    ``CHARSET:8859-1`` otherwise. UTF-8 files get ``ENCODING:UTF-8`` with
-    ``CHARSET:NONE``.
+    ``CHARSET:1252`` when the file declared WINDOWS-1252/CP1252, as its
+    ENCODING or as CHARSET 1252 (whose 0x80-0x9F range holds real
+    typographic characters — em dash, curly quotes — that ISO-8859-1 leaves
+    as undefined control codes), and ``CHARSET:8859-1`` otherwise. UTF-8
+    files get ``ENCODING:UTF-8`` with ``CHARSET:NONE``.
     """
     preamble, first_tag, body = text.lstrip("\ufeff \t\r\n").partition("<")
     if not first_tag or not preamble.strip():
@@ -164,12 +164,21 @@ def _normalize_ofx_encoding(text: str, encoding: str) -> str:
         return text
 
     raw_value = raw_value.upper().replace("-", "").replace(" ", "")
+    charset_match = _OFX_SGML_CHARSET_RE.search(preamble)
+    raw_charset = (
+        charset_match.group(2).strip().upper().replace("-", "").replace(" ", "")
+        if charset_match
+        else ""
+    )
 
     # Unknown or unsupported encoding — rewrite to match the actual byte
     # encoding so ofxparse decodes consistently.
     if encoding == "latin-1":
         new_encoding = "USASCII"
-        new_charset = "1252" if raw_value in ("CP1252", "WINDOWS1252") else "8859-1"
+        declares_1252 = raw_value in ("CP1252", "WINDOWS1252") or raw_charset in (
+            "1252", "CP1252", "WINDOWS1252",
+        )
+        new_charset = "1252" if declares_1252 else "8859-1"
     else:
         new_encoding = "UTF-8"
         new_charset = "NONE"

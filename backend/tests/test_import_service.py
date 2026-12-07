@@ -1395,6 +1395,33 @@ class TestParseOfx:
         assert len(transactions) == 1
         assert transactions[0].description == "Café Express"
 
+    def test_parse_ofx_sgml_header_declared_charset_1252_kept_for_latin1_bytes(self):
+        """When the bytes are not UTF-8 and the header declares CHARSET 1252,
+        the rewrite keeps 1252, so 0x80-0x9F decode as the typographic
+        characters Windows-1252 puts there (an en dash here) instead of the
+        C1 control codes ISO-8859-1 leaves."""
+        sgml = (
+            b"OFXHEADER: 100\r\nDATA: OFXSGML\r\nVERSION: 102\r\nSECURITY: NONE\r\n"
+            b"ENCODING: UTF - 8\r\nCHARSET: 1252\r\nCOMPRESSION: NONE\r\n"
+            b"OLDFILEUID: NONE\r\nNEWFILEUID: NONE\r\n\r\n"
+            b"<OFX>\r\n"
+            b"<SIGNONMSGSRSV1>\r\n<SONRS><STATUS><CODE>0<SEVERITY>INFO</STATUS>"
+            b"<DTSERVER>20260115<LANGUAGE>POR</SONRS></SIGNONMSGSRSV1>\r\n"
+            b"<BANKMSGSRSV1>\r\n"
+            b"<STMTTRNRS><STMTRS><CURDEF>BRL>\r\n"
+            b"<BANKTRANLIST>\r\n"
+            b"<STMTTRN><TRNTYPE>POS<DTPOSTED>20260115<TRNAMT>-15.00<FITID>TX005"
+            b"<NAME>Loja A \x96 Filial B</NAME></STMTTRN>\r\n"
+            b"</BANKTRANLIST>\r\n"
+            b"<LEDGERBAL><BALAMT>1000.00<DTASOF>20260115</LEDGERBAL>\r\n"
+            b"</STMTRS></STMTTRNRS>\r\n"
+            b"</BANKMSGSRSV1>\r\n"
+            b"</OFX>"
+        )
+        transactions = parse_ofx(sgml)
+        assert len(transactions) == 1
+        assert transactions[0].description == "Loja A \u2013 Filial B"
+
     def test_parse_ofx_body_encoding_line_not_corrupted(self):
         """Transaction memo content that happens to contain 'ENCODING:' on a
         new line must not be rewritten by the header normalisation."""
